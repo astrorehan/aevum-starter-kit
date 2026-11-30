@@ -183,7 +183,7 @@ export default function SetupPage() {
                 Compile with <code>evm_version = &quot;shanghai&quot;</code>. Cancun builds deploy, then fail with <em>invalid opcode: MCOPY</em>.
               </li>
               <li>
-                <code>eth_getLogs</code> accepts at most 1,000 blocks per call. Use <code>getLogsChunked</code> from the kit.
+                Read <code>eth_getLogs</code> in 1,000-block chunks with <code>getLogsChunked</code> from the kit.
               </li>
               <li>No WebSocket RPC. Poll over HTTPS.</li>
               <li>

@@ -19,9 +19,12 @@ Fork it, rename `Checkout` into whatever you're building (an invoice, a ticket, 
 - [Network details](#network-details)
 - [Get test tokens](#get-test-tokens)
 - [Deploy to Aevum testnet](#deploy-to-aevum-testnet)
+  - [Verify the Checkout contract](#verify-the-checkout-contract)
 - [Deploy the web app to Vercel](#deploy-the-web-app-to-vercel)
 - [How the checkout works](#how-the-checkout-works)
 - [Things that differ from Ethereum](#things-that-differ-from-ethereum)
+  - [Backfill event history](#backfill-event-history)
+  - [Retry transient RPC reads](#retry-transient-rpc-reads)
 - [Project layout](#project-layout)
 - [Commands](#commands)
 - [Submitting your project](#submitting-your-project)
@@ -115,9 +118,13 @@ Then set `NEXT_PUBLIC_CHECKOUT_AEVUM` in `web/.env.local` and add `aevum` to `NE
 
 ### Verify the Checkout contract
 
-Run Foundry's Blockscout verifier from `contracts/`. Set `CHECKOUT_ADDRESS` and `MERCHANT_ADDRESS` to the Checkout and merchant addresses printed by `make deploy-aevum`. The merchant defaults to the deployer unless you set `MERCHANT`.
+Use the commit, submodule revisions, and Foundry profile that built the deployment. The starter profile uses Solidity 0.8.24, Shanghai, and 200 optimizer runs. Wait for the deployment to appear in the [Aevum explorer](https://explorer-test.qday.info).
+
+Use the Checkout and merchant addresses printed by `make deploy-aevum`. The merchant defaults to the deployer unless you set `MERCHANT`. The command encodes the official tUSD8 address first and the merchant second.
 
 ```bash
+CHECKOUT_ADDRESS=0x...  # Checkout address
+MERCHANT_ADDRESS=0x...  # Merchant address
 cd contracts
 forge verify-contract "$CHECKOUT_ADDRESS" src/Checkout.sol:Checkout \
   --chain 44005 --verifier blockscout \
@@ -127,7 +134,17 @@ forge verify-contract "$CHECKOUT_ADDRESS" src/Checkout.sol:Checkout \
   --watch
 ```
 
-Use the same source, compiler version, EVM target, and optimizer settings as the deployment. When Foundry reports success, open your Checkout address in the [Aevum explorer](https://explorer-test.qday.info) and check the **Contract** tab for the verified source. Include the contract address and exact deployment commit in your submission.
+After Foundry reports `Pass - Verified`, open the address on the explorer and check the **Contract** tab for the source. Include the verified address and exact deployment commit in your submission.
+
+If you no longer have the deployment output, read the constructor values from Checkout's public getters. Use the returned merchant address for `MERCHANT_ADDRESS`. If you deployed with a different token, substitute the returned token address for the tUSD8 address in the command.
+
+```bash
+AEVUM_RPC=https://rpc-test.qday.info
+cast call "$CHECKOUT_ADDRESS" 'token()(address)' --rpc-url "$AEVUM_RPC"
+cast call "$CHECKOUT_ADDRESS" 'merchant()(address)' --rpc-url "$AEVUM_RPC"
+```
+
+For a bytecode mismatch, check the compiler version, optimizer, EVM target, source paths, dependency revisions, and constructor argument order. Replace `--watch` with `--show-standard-json-input` to inspect the compilation input locally. If the explorer has yet to index the address, confirm that `cast chain-id --rpc-url "$AEVUM_RPC"` returns `44005` and `cast code "$CHECKOUT_ADDRESS" --rpc-url "$AEVUM_RPC"` returns deployed bytecode before retrying verification.
 
 ---
 
@@ -215,9 +232,39 @@ Code to read, in order:
 |---|---|---|
 | **Shanghai EVM** | Cancun opcodes (`MCOPY`, `TSTORE`/`TLOAD`, blob ops) don't exist. Code compiled for Cancun deploys fine, then reverts with `invalid opcode`. | Keep `evm_version = "shanghai"` in `foundry.toml` (already set). `make build` runs [`tools/check-shanghai.mjs`](tools/check-shanghai.mjs) to catch it. Don't use OpenZeppelin's `*Transient` contracts. |
 | **anvil hides it** | A plain `anvil --fork-url` runs Cancun, so bad bytecode passes local tests. | Always add `--hardfork shanghai` (the Makefile does). |
-| **1,000-block log limit** | `eth_getLogs` over more than 1,000 blocks fails. | Use `getLogsChunked` from `@aevum-kit/aevum`. Store your deploy block and start from there. |
+| **RPC log range** | Wide `eth_getLogs` queries return a block-range error. | Use 1,000-block chunks with `getLogsChunked` or [backfill from the explorer](#backfill-event-history). |
 | **No WebSocket RPC** | `watchContractEvent` over WS won't connect. | Poll over HTTPS (viem's default for `http()` transports). |
 | **Legacy transactions** | The kit's scripts and relayer send legacy (type 0) transactions, the same as QDay's own faucet. | `--legacy` in `forge script`, `type: "legacy"` in viem. |
+
+### Backfill event history
+
+Use `getLogsChunked` for RPC reads, including recent blocks and local chains. For a long Aevum history, the explorer's Etherscan-compatible API can query a much wider range by contract address. Set `CONTRACT_ADDRESS` to the deployed contract and set `DEPLOY_BLOCK` and `HISTORY_END` to decimal block numbers.
+
+```bash
+curl -fsS --get 'https://explorer-test.qday.info/api' \
+  --data-urlencode 'module=logs' --data-urlencode 'action=getLogs' \
+  --data-urlencode "address=$CONTRACT_ADDRESS" \
+  --data-urlencode "fromBlock=$DEPLOY_BLOCK" --data-urlencode "toBlock=$HISTORY_END"
+```
+
+Use the explorer's v2 cursor endpoint to page through a full history. On Aevum, changing `page` and `offset` on the legacy endpoint returned the same results. The v2 response contains `items` and `next_page_params`. Send every field from `next_page_params` as a query parameter on the next request and stop when it is `null`. Keep the same filters on each page. To fetch Checkout's `Paid` events, add the `topic` query parameter with the hash from `cast keccak 'Paid(bytes32,address,uint256)'`.
+
+```bash
+LOGS_URL="https://explorer-test.qday.info/api/v2/addresses/$CONTRACT_ADDRESS/logs"
+curl -fsS "$LOGS_URL"
+
+# Copy these three values from next_page_params when it is present.
+curl -fsS --get "$LOGS_URL" \
+  --data-urlencode "block_number=$CURSOR_BLOCK_NUMBER" \
+  --data-urlencode "index=$CURSOR_INDEX" \
+  --data-urlencode "items_count=$CURSOR_ITEMS_COUNT"
+```
+
+Record the RPC head once for the scan. Keep explorer logs from the deployment block through a known indexed cutoff, then use `getLogsChunked` to read from a recent block before that cutoff through the recorded RPC head. Use the RPC results for the overlapping blocks and identify a log by block hash, transaction hash, and log index. Use the chunked RPC reader for any range the explorer could not cover.
+
+### Retry transient RPC reads
+
+If the Aevum HTTPS RPC resets or times out, retry the read with backoff. The kit's viem `http()` transport already retries transient request errors. If a wallet still shows a connection error, check the endpoint with `cast chain-id --rpc-url https://rpc-test.qday.info`. It should return `44005`. For a timeout after submitting a transaction, check its receipt or the account's pending activity before sending another one.
 
 ---
 
@@ -306,7 +353,7 @@ The organizers confirmed that boilerplate, scaffolding and templates are allowed
 
 **My transaction fails with `invalid opcode`.** You compiled for Cancun. See [Things that differ from Ethereum](#things-that-differ-from-ethereum).
 
-**`eth_getLogs` errors on a big range.** Split it into 1,000-block chunks with `getLogsChunked`.
+**`eth_getLogs` errors on a big range.** Use `getLogsChunked` or the explorer cursor API. [Backfill event history](#backfill-event-history)
 
 **Where do I ask for help?** In the [QDay Discord](https://discord.gg/bYPhjmrSfK)'s Builder Challenge channels (verify first to see them), Monday to Friday, 10:00 to 18:00 HKT.
 

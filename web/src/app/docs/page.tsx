@@ -240,9 +240,9 @@ MERCHANT=0x... make deploy-aevum ACCOUNT=aevum-deployer
               <span>Never paste a private key into chat, an issue, or a committed file.</span>
             </div>
             <p>
-              Use Foundry to verify your Checkout contract on the Aevum explorer. Follow the{" "}
-              <a href={`${repoUrl}/blob/main/README.md#verify-the-checkout-contract`}>Checkout verification steps</a> for the constructor
-              arguments and compiler settings. Include your contract address and exact deployment commit in your submission.
+              Verify your Checkout source on the Aevum explorer with Foundry and Blockscout. Use the same build settings
+              and constructor arguments as your deployment.{" "}
+              <a href={`${repoUrl}/blob/main/README.md#verify-the-checkout-contract`}>Checkout verification steps</a>
             </p>
           </section>
 
@@ -338,9 +338,9 @@ relayer → payWithAuthorization(...) → Checkout
                     <td>Always add <code>--hardfork shanghai</code> (the Makefile does).</td>
                   </tr>
                   <tr>
-                    <td><strong>1,000-block log limit</strong></td>
-                    <td><code>eth_getLogs</code> over more than 1,000 blocks fails.</td>
-                    <td>Use <code>getLogsChunked</code> from <code>@aevum-kit/aevum</code>, starting from your deploy block.</td>
+                    <td><strong>RPC log range</strong></td>
+                    <td>Wide <code>eth_getLogs</code> queries return a block-range error.</td>
+                    <td>Use <code>getLogsChunked</code> in 1,000-block chunks or <a href="#event-history">backfill from the explorer</a>.</td>
                   </tr>
                   <tr>
                     <td><strong>No WebSocket RPC</strong></td>
@@ -355,6 +355,17 @@ relayer → payWithAuthorization(...) → Checkout
                 </tbody>
               </table>
             </div>
+            <h3 id="event-history">Backfill event history</h3>
+            <p>
+              Page through the Aevum explorer for older blocks. Use <code>getLogsChunked</code> for the latest blocks and as a
+              fallback when the explorer is unavailable.{" "}
+              <a href={`${repoUrl}/blob/main/README.md#backfill-event-history`}>Explorer backfill steps</a>
+            </p>
+            <p>
+              The kit retries transient RPC reads. If a wallet reports a connection error, check that the HTTPS endpoint
+              responds with chain ID <code>44005</code>.{" "}
+              <a href={`${repoUrl}/blob/main/README.md#retry-transient-rpc-reads`}>RPC troubleshooting</a>
+            </p>
           </section>
 
           <section id="commands">
@@ -465,7 +476,7 @@ pnpm example read-payments    # every Paid event, 1,000 blocks at a time
               <dt>My transaction fails with invalid opcode.</dt>
               <dd>You compiled for Cancun. See <a href="#differences">Differences from Ethereum</a>.</dd>
               <dt>eth_getLogs errors on a big range.</dt>
-              <dd>Split it into 1,000-block chunks with <code>getLogsChunked</code>.</dd>
+              <dd>Use <code>getLogsChunked</code> or <a href="#event-history">backfill from the explorer</a>.</dd>
               <dt>Can I deploy to Sepolia or another testnet?</dt>
               <dd>Not for the challenge. Contracts and payments must be on Aevum testnet (<code>44005</code>).</dd>
               <dt>Can I pay gas in tUSD8?</dt>

@@ -14,8 +14,9 @@ export interface ChunkedLogsArgs<E extends AbiEvent> {
 }
 
 /**
- * eth_getLogs over any range, split into ≤1,000-block requests (Aevum's limit).
+ * Read logs over RPC in chunks of at most 1,000 blocks.
  * Requests run one after another to stay friendly with the public RPC.
+ * See the README's "Backfill event history" section for deep Aevum history.
  */
 export async function getLogsChunked<E extends AbiEvent>(
   client: PublicClient,
