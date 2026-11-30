@@ -186,7 +186,6 @@ export default function SetupPage() {
                 <code>eth_getLogs</code> accepts at most 1,000 blocks per call. Use <code>getLogsChunked</code> from the kit.
               </li>
               <li>No WebSocket RPC. Poll over HTTPS.</li>
-              <li>Contract verification on the explorer isn&apos;t available yet. Link your repo and deployment in your submission instead.</li>
               <li>
                 Judging counts activity <strong>on Aevum</strong>. Payments that settle only on another chain don&apos;t count.
               </li>

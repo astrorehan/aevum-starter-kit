@@ -240,8 +240,9 @@ MERCHANT=0x... make deploy-aevum ACCOUNT=aevum-deployer
               <span>Never paste a private key into chat, an issue, or a committed file.</span>
             </div>
             <p>
-              <strong>Contract verification</strong> on the explorer isn&apos;t working yet, so <code>forge verify-contract</code> fails for now.
-              Put your contract addresses and a link to the exact commit in your README and submission instead.
+              Use Foundry to verify your Checkout contract on the Aevum explorer. Follow the{" "}
+              <a href={`${repoUrl}/blob/main/README.md#verify-the-checkout-contract`}>Checkout verification steps</a> for the constructor
+              arguments and compiler settings. Include your contract address and exact deployment commit in your submission.
             </p>
           </section>
 
@@ -345,11 +346,6 @@ relayer → payWithAuthorization(...) → Checkout
                     <td><strong>No WebSocket RPC</strong></td>
                     <td><code>watchContractEvent</code> over WS won&apos;t connect.</td>
                     <td>Poll over HTTPS (viem&apos;s default for <code>http()</code>).</td>
-                  </tr>
-                  <tr>
-                    <td><strong>Explorer verification</strong></td>
-                    <td>Not working yet.</td>
-                    <td>Share addresses and the exact commit instead.</td>
                   </tr>
                   <tr>
                     <td><strong>Legacy transactions</strong></td>

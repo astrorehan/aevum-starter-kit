@@ -113,12 +113,21 @@ Then set `NEXT_PUBLIC_CHECKOUT_AEVUM` in `web/.env.local` and add `aevum` to `NE
 
 > Use a wallet made only for testing. Never paste a private key into chat, an issue, or a committed file.
 
-**Contract verification:** the explorer's verifier isn't working yet, so `forge verify-contract` will fail for now. Put your contract addresses and a link to the source (the exact commit) in your README and submission instead. The command, for when it's back:
+### Verify the Checkout contract
+
+Run Foundry's Blockscout verifier from `contracts/`. Set `CHECKOUT_ADDRESS` and `MERCHANT_ADDRESS` to the Checkout and merchant addresses printed by `make deploy-aevum`. The merchant defaults to the deployer unless you set `MERCHANT`.
 
 ```bash
-forge verify-contract <address> src/Checkout.sol:Checkout --chain-id 44005 \
-  --verifier blockscout --verifier-url https://explorer-test.qday.info/api/
+cd contracts
+forge verify-contract "$CHECKOUT_ADDRESS" src/Checkout.sol:Checkout \
+  --chain 44005 --verifier blockscout \
+  --verifier-url https://explorer-test.qday.info/api/ \
+  --constructor-args "$(cast abi-encode 'constructor(address,address)' \
+    0x456569838f1d43009A91ebA4263147Afd7233483 "$MERCHANT_ADDRESS")" \
+  --watch
 ```
+
+Use the same source, compiler version, EVM target, and optimizer settings as the deployment. When Foundry reports success, open your Checkout address in the [Aevum explorer](https://explorer-test.qday.info) and check the **Contract** tab for the verified source. Include the contract address and exact deployment commit in your submission.
 
 ---
 
@@ -208,7 +217,6 @@ Code to read, in order:
 | **anvil hides it** | A plain `anvil --fork-url` runs Cancun, so bad bytecode passes local tests. | Always add `--hardfork shanghai` (the Makefile does). |
 | **1,000-block log limit** | `eth_getLogs` over more than 1,000 blocks fails. | Use `getLogsChunked` from `@aevum-kit/aevum`. Store your deploy block and start from there. |
 | **No WebSocket RPC** | `watchContractEvent` over WS won't connect. | Poll over HTTPS (viem's default for `http()` transports). |
-| **Explorer verification** | Not working yet. | See [Deploy](#deploy-to-aevum-testnet). |
 | **Legacy transactions** | The kit's scripts and relayer send legacy (type 0) transactions, the same as QDay's own faucet. | `--legacy` in `forge script`, `type: "legacy"` in viem. |
 
 ---
